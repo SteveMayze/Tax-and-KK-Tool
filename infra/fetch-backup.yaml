@@ -42,6 +42,10 @@
       ansible.builtin.command:
         cmd: ".venv/bin/python manage.py restore_backup {{ fetch_file | quote }} --backup-dir local/backups"
         chdir: "{{ playbook_dir }}/.."
+      environment:
+        # A PostgreSQL archive (ADR 0035) is checked with pg_restore --list: Postgres.app's PostgreSQL 17 tools on this Mac,
+        # unless DJANGO_PG_BIN_DIR names another folder. A SQLite archive does not need them.
+        DJANGO_PG_BIN_DIR: "{{ lookup('ansible.builtin.env', 'DJANGO_PG_BIN_DIR') or '/Applications/Postgres.app/Contents/Versions/17/bin' }}"
       register: local_verify
       changed_when: false
 

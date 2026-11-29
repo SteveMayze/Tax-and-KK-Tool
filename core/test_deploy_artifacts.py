@@ -586,6 +586,13 @@ class StorageChecksTests(SimpleTestCase):
                 block = text[start:text.index('- name:', start + 10)]
                 self.assertIn('when: not ansible_check_mode', block, f'{name}: {task}')
 
+    def test_fetch_backup_can_verify_a_postgresql_archive_on_the_mac(self):
+        # Regression (Phase 39): the local check of a PostgreSQL archive failed because pg_restore was not on the PATH.
+        text = read('infra/fetch-backup.yaml')
+        task = text[text.index('Verify the local copy'):]
+        self.assertIn('DJANGO_PG_BIN_DIR:', task)
+        self.assertIn('/Applications/Postgres.app/Contents/Versions/17/bin', task)
+
     def test_make_targets_and_syntax_list(self):
         make = read('Makefile')
         for target in ('relocate-storage', 'rollback-storage'):
