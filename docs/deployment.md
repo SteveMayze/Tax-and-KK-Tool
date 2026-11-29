@@ -108,6 +108,7 @@ Rule that keeps rollback possible: configuration changes (new environment variab
 | New release ran migrations the old code cannot use | `make rollback BACKUP=backup-<time>-pre-deploy.tar.gz` also restores the data from just before the deploy (changes made since the deploy are lost) |
 | Remove the app completely | manual and deliberately not automated: as the service user stop and disable `tax-healthcare-tool.service` and the backup timer (`systemctl --user`), delete their unit files under `~/.config/`, remove the images (`podman rmi`), and only then (after fetching a backup) the data folder `~/tax-healthcare-tool` |
 | Go back to the old rootful setup | possible until you remove it: `docs/podman-explained.md` section 7 |
+| Go back from PostgreSQL to SQLite | see "Phase 39 cutover" below; `make rollback BACKUP=…` and `make restore` restore SQLite only and stop while `use_postgres` is true |
 
 ## Operations
 | Task | Command |
@@ -246,7 +247,7 @@ If anything fails, or you type something else, it puts back the marker `legacy` 
 
 **What it is.** The platform repository runs one shared PostgreSQL 17 container named `postgres` on its own Podman network `db`. It has a database `taxtool` with the role `taxtool`, whose password is the Podman secret `taxtool-db-password`. This app is only a client. It does not install, start or stop PostgreSQL, and it cannot create or drop databases (the role has no CREATEDB).
 
-**The switch.** `use_postgres` is `false` by default: with it false, the units are byte-for-byte those of Phase 36/37, and a test checks this. You set it as a host variable on the `tax-service` line of `infra/inventory.ini`, next to `use_u01=true`. Do that only during the Phase 39 cutover, after the data has been loaded into `taxtool`. With it true:
+**The switch.** `use_postgres` is `false` by default: with it false, the units are byte-for-byte those of Phase 36/37, and a test checks this. You set it as a host variable on the `tax-service` line of `infra/inventory.ini`, next to `use_u01=true`. It was set in the Phase 39 cutover (2026-11-29), after the data had been loaded into `taxtool`, and is set today. With it true:
 - The unit joins `db.network` (as well as `gateway.network`) and starts after `postgres.service` (`Wants=`/`After=`, not `Requires=`, so a PostgreSQL restart does not restart the app).
 - The unit gets `Secret=taxtool-db-password,type=env,target=DJANGO_DB_PASSWORD` and `DJANGO_DB_HOST=postgres`, `_PORT=5432`, `_NAME=taxtool`, `_USER=taxtool`, and no `DJANGO_DB_PATH`. The password is never in a file, never in git and never printed.
 - One-off runs (backups, `manage` wrapper, migrate) get the matching `--network db --secret … -e …` flags.
@@ -269,3 +270,19 @@ If anything fails, or you type something else, it puts back the marker `legacy` 
 | `pg_sequences` | Checks (or, with `--reset`, resets) the id sequences. Expect `behind=0`. |
 
 **Development.** `make test` runs the suite on SQLite, and `make test-pg` runs it on a throw-away PostgreSQL 17 made from Postgres.app's programs. That cluster lives in a temporary folder, listens on 127.0.0.1 only, uses a random password that exists only for the run, and is removed afterwards. Both must pass.
+
+## Phase 39 cutover (2026-11-29)
+Production moved from SQLite to the platform's PostgreSQL on 2026-11-29 with about 10 minutes of downtime: rehearsal in `taxtool_rehearsal` (created and dropped by the owner, ADR 0035 decision 13), final `pre-cutover` archive, `migrate` and `load_exact` into the empty `taxtool`, `use_postgres=true`, `make deploy PORT=8890`. The fingerprint, the report checksums and the stored-files counts were identical before and after. The record (counts and hashes only) is in ADR 0035.
+
+**Where the old SQLite file is.** `/u01/data/tax-healthcare-tool/legacy-sqlite/db.sqlite3`, moved there (not deleted) after verification. The app no longer reads it. It is kept until the next tax return and SBK assessment that use the migrated data are filed (ADR 0035 decision 12); removing it is the owner's decision. The archives `backup-20261129-*-manual` (07:33 UTC) and `*-pre-cutover` hold the same data.
+
+**Going back to SQLite** (only if PostgreSQL cannot be used; anything entered since the cutover exists only in PostgreSQL and would be missing unless it is carried back with `dump_exact` / `load_exact`):
+1. Move the file back: `ssh homeapps@<server> 'mv -n /u01/data/tax-healthcare-tool/legacy-sqlite/db.sqlite3 /u01/data/tax-healthcare-tool/data/db.sqlite3'`
+2. Set `use_postgres=false` on the `tax-service` line of `infra/inventory.ini` (or remove it).
+3. `make deploy PORT=8890`. The units then lose the database lines (Wants/After `postgres.service`, the `db` network, the secret, `DJANGO_DB_*`) and get `DJANGO_DB_PATH` back; nothing else changes. This was rehearsed by rendering the units, because `deploy --check` stops at "Unpack the revision" (check mode builds no archive).
+
+**Platform dumps.** The platform dumps every app database at night (`pg-dump.timer`) and before every restic run (`restic-backup.service` wants `pg-dump.service`), and takes them and this app's archives offsite while the NAS is on. Failed runs while the NAS is off (most nights, holidays) are not critical. Since the cutover the `taxtool` dumps hold data (about 150 KB, against about 1 KB when empty).
+
+**Restore drill.** `make pg-restore-drill DB=taxtool` in the platform repository restores the newest platform dump into a throw-away database and compares row counts: expect `DRILL_OK` with about 25 tables. A drill that reports 0 tables used a dump from before the cutover or from an empty database: that is a failure for this app, whatever the `DRILL_OK` says. The app's own archive is checked with `make restore-drill PORT=8890` (checksums and `pg_restore --list`).
+
+**`make status`.** Its http probe goes to `app_port`, which defaults to 8889, the stale rootful copy. Use `make status PORT=8890`.
