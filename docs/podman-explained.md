@@ -213,7 +213,7 @@ The server has a small built-in disk (the eMMC) and a large USB disk mounted at 
 
 ```
 make relocate-storage        # stops the app, takes a backup, copies everything to /u01, compares every file, asks you to type SWITCH
-make rollback-storage        # points the app back at the copies in the home folder (asks you to type ROLLBACK)
+make rollback-storage        # points the app back at the copies in the home folder (asks you to type ROLLBACK); since 2026-11-29 those copies are removed, so it refuses
 ssh homeapps@<server> cat ~/tax-healthcare-tool/config/storage_location   # shows which copy the app uses: u01 or legacy
 ssh homeapps@<server> mountpoint /u01                                     # says "is a mountpoint" when the big disk is attached
 ```
