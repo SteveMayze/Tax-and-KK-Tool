@@ -6,6 +6,7 @@ from unittest import skipUnless
 
 from django.test import SimpleTestCase
 
+from core.test_pdf_support import assert_private_equal, masked
 from core.services import dividend_statements as ds
 from core.services import interest_statements as it
 from core.services import pdf_text
@@ -32,7 +33,7 @@ class Phase14SamplesStayIdenticalTests(SimpleTestCase):
                 outcome = sr.read_statement(raw)
                 new = None if outcome.result is None else (outcome.result.rows[0].data,
                                                            {k: tuple(v) for k, v in outcome.result.rows[0].provenance.items()})
-                self.assertEqual(old, new, path.name[:12])
+                assert_private_equal(self, old, new, masked(path.name[:12]))
                 compared += 1
                 refused += old is None
         print(f'\nPhase 14 samples: {compared} files identical through the registry ({refused} refused as before)')
@@ -54,7 +55,7 @@ class SecuritiesRefusalsAreIntendedTests(SimpleTestCase):
                 blocked += bool(outcome.result.rows[0].data.get('_structural'))     # staged, but needs the owner's input
                 continue
             reason = next((r for r in self.INTENDED if r in (outcome.error or '')), None)
-            self.assertIsNotNone(reason, f'{path.name[:10]}: refused for a reason that is not intended')
+            self.assertIsNotNone(reason, f'{masked(path.name[:10])}: refused for a reason that is not intended')
             reasons[reason] = reasons.get(reason, 0) + 1
         print(f'\nSecurities samples: {staged} staged ({blocked} blocked until the owner enters the organisation), refused for intended reasons: {reasons}')
         self.assertTrue(staged)

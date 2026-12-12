@@ -71,6 +71,7 @@ def stage_pdf_batch(files, provider: RateProvider) -> ImportBatch:
     statements_seen = {}                                  # (reader id, fingerprint) -> display name of the first file
     notices, continuity, by_reader, accepted = [], [], {}, []
     reader_of = {}                                        # id(result) -> reader id (for the proposed country of new organisations)
+    recognised_refusals = []                              # (reader label, reason) of files a reader claimed and then refused
     for raw_name, raw in sorted(files, key=lambda f: _clean_name(f[0]).lower()):
         name = _clean_name(raw_name)
         shown = _display_name(name)
@@ -82,7 +83,12 @@ def stage_pdf_batch(files, provider: RateProvider) -> ImportBatch:
         outcome = statement_readers.read_statement(raw)
         if outcome.result is None:
             refused += 1
-            skipped.append((shown, outcome.error))
+            if outcome.reader_id:              # recognised by a reader, then refused: say so (ADR 0045), the reason follows
+                label = statement_readers.reader_by_id(outcome.reader_id).label
+                recognised_refusals.append((label, outcome.error))
+                skipped.append((shown, gettext('recognised as %(label)s but not imported: %(reason)s') % {'label': label, 'reason': outcome.error}))
+            else:
+                skipped.append((shown, outcome.error))
             continue
         result = outcome.result
         if result.fingerprint:
@@ -116,11 +122,18 @@ def stage_pdf_batch(files, provider: RateProvider) -> ImportBatch:
         summary = _summary_lines(nothing, not_imported, ignored)
         if refused:
             reasons = '; '.join(f'{n}: {r}' for n, r in skipped[:MAX_SKIPPED_SHOWN])
+            if len(files) == 1 and recognised_refusals:
+                label, reason = recognised_refusals[0]
+                raise ImportFileError(gettext('This %(label)s was recognised but not imported: %(reason)s Enter the payment manually.')
+                                      % {'label': label, 'reason': reason})
             if len(files) == 1:
                 raise ImportFileError(gettext('This PDF was not recognised, so nothing was staged. %(reason)s Enter the payment manually.')
                                       % {'reason': skipped[0][1]})
-            raise ImportFileError(' '.join([gettext('None of the %(n)s PDFs was recognised, so nothing was staged. %(reasons)s Enter the payments manually.')
-                                            % {'n': len(files), 'reasons': reasons}] + summary))
+            if recognised_refusals:
+                first = gettext('None of the %(n)s PDFs could be staged. %(reasons)s Enter the payments manually.')
+            else:
+                first = gettext('None of the %(n)s PDFs was recognised, so nothing was staged. %(reasons)s Enter the payments manually.')
+            raise ImportFileError(' '.join([first % {'n': len(files), 'reasons': reasons}] + summary))
         raise NothingToImport(' '.join(summary + [gettext('Nothing to import.')] + _notice_lines(notices)))
     warnings = [gettext('Not staged: %(file)s (%(reason)s).') % {'file': n, 'reason': r} for n, r in skipped[:MAX_SKIPPED_SHOWN]]
     if len(skipped) > MAX_SKIPPED_SHOWN:

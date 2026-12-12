@@ -15,6 +15,10 @@ supplies the year of the "m/d" dates.
 * A fund dividend that the statement marks "Transaction Reportable for the Prior Year" is received in the new year but
   reported for the previous one; it is recorded with its printed date and the remark in the comment, and the statement's
   own period totals leave it out, so the reconciliation does too.
+* A wire transfer out ("Funds Transferred", E10) and its "Service Fee" (E11) are not income (ADR 0045, the owner's answer): both
+  must be debits, stay in every total, and are not staged; the transfer gives the usual "not imported" notice and the fee a notice
+  with its date and amount (the owner wants fees tracked; the app cannot store them as expenses yet). The sweep table then shows an
+  "Automatic Redemption" (a negative figure): the sweep check adds redemptions to the investments (E12).
 * Nothing after the "MESSAGES" heading is ever read (it can contain sensitive text); nothing of it is kept or logged.
 """
 import datetime
@@ -38,7 +42,9 @@ MONTHS = {m: i for i, m in enumerate(['january', 'february', 'march', 'april', '
                                       'october', 'november', 'december'], 1)}
 PRIOR_YEAR = re.compile(r'\s*Transaction Reportable for the Prior Year\.?', re.I)
 TYPES = ('Qualified Dividend', 'Dividend', 'Tax Withholding')
-NOT_IMPORTED = ('Bought', 'Sold', 'Journal')
+NOT_IMPORTED = ('Bought', 'Sold', 'Journal', 'Funds Transferred', 'Service Fee')
+DEBIT_ONLY = ('Funds Transferred', 'Service Fee')          # E10, E11: a credit of these types refuses the statement
+SWEEP_TYPES = ('Automatic Investment', 'Automatic Redemption')       # E12
 
 
 def _lines(pages):
@@ -132,6 +138,8 @@ def parse(pages: list[str]) -> st.StatementResult:
         if kind is None:
             words = ' '.join(re.sub(r'\d', '', t.group(1)).split()[:2])
             other = next((n for n in NOT_IMPORTED if words.startswith(n)), None)
+            if other in DEBIT_ONLY and _amount(t.group(2)) >= 0:
+                raise UnsupportedStatement(gettext('A "%(kind)s" line is not a debit, which is not expected.') % {'kind': other})
             if other:
                 rows.append({'kind': 'other', 'type': other, 'date': _date(m.group(1), m.group(2), period), 'amount': _amount(t.group(2)),
                              'page': page, 'line': line})
@@ -163,11 +171,11 @@ def parse(pages: list[str]) -> st.StatementResult:
         swept = Decimal(0)
         for _p, line in lines[sweep + 1:end if end is not None else len(lines)]:
             m = ROW.match(line)
-            if m and m.group(3).startswith('Automatic Investment'):
+            if m and m.group(3).startswith(SWEEP_TYPES):
                 t = TAIL.match(m.group(3))
                 swept += _amount(t.group(2)) if t else Decimal(0)
         if swept != net:
-            raise UnsupportedStatement(gettext('The automatic investments of the sweep table do not add up to the net credits.'))
+            raise UnsupportedStatement(gettext('The automatic investments and redemptions of the sweep table do not add up to the net credits.'))
 
     events = [r for r in rows if r['kind'] in ('Dividend', 'Qualified Dividend')]
     withholdings = [r for r in rows if r['kind'] == 'Tax Withholding']
@@ -202,7 +210,10 @@ def parse(pages: list[str]) -> st.StatementResult:
     elif _amount(tax_row.group(1)) != taxes:
         raise UnsupportedStatement(gettext('The tax withholdings of the account summary do not agree with the withholding lines.'))
     for r in rows:
-        if r['kind'] == 'other':
+        if r['kind'] == 'other' and r['type'] == 'Service Fee':
+            notices.append(gettext('Service Fee of %(amount)s USD on %(date)s: not income and not imported (transfer fees cannot be recorded '
+                                   'as expenses yet).') % {'amount': format(-r['amount'], 'f'), 'date': r['date'].isoformat()})
+        elif r['kind'] == 'other':
             notices.append(gettext('%(type)s on %(date)s is not imported.') % {'type': r['type'], 'date': r['date'].isoformat()})
     if any(re.fullmatch(r'SECURITIES (PURCHASED|SOLD)', l) for _p, l in lines):
         notices.append(gettext('A securities purchased/sold section is present; it is not imported.'))

@@ -2517,8 +2517,8 @@ msgstr "Die Aktivitätszeilen ergeben nicht die Summe „Net Credits/(Debits)“
 msgid "No sweep table in this statement; the sweep check was skipped."
 msgstr "Diese Abrechnung hat keine Sweep-Tabelle; die Sweep-Prüfung wurde übersprungen."
 
-msgid "The automatic investments of the sweep table do not add up to the net credits."
-msgstr "Die automatischen Anlagen der Sweep-Tabelle ergeben nicht die Nettogutschriften."
+msgid "The automatic investments and redemptions of the sweep table do not add up to the net credits."
+msgstr "Die automatischen Anlagen und Rücknahmen der Sweep-Tabelle ergeben nicht die Nettogutschriften."
 
 msgid "Two withholding lines belong to one dividend."
 msgstr "Zwei Einbehaltszeilen gehören zu einer Dividende."
@@ -3644,3 +3644,92 @@ msgid ""
 msgstr ""
 "Nettogutschrift laut Kontoauszug; Kosten und Steuern des Fonds werden dieser "
 "Zahlung nicht zugeordnet (PDF-Import)."
+
+# International transfers and transfer fees (ADR 0045): wording proposed
+msgid "An international payment received is a debit, which is not expected."
+msgstr "Eine empfangene Auslandszahlung ist eine Belastung, was nicht erwartet wird."
+
+msgid "A booking that shows only a reference number does not have the expected form (an outgoing payment over two lines, three figures on the second), so nothing was staged."
+msgstr "Eine Buchung, die nur eine Referenznummer zeigt, hat nicht die erwartete Form (eine ausgehende Zahlung über zwei Zeilen, drei Beträge in der zweiten), daher wurde nichts vorbereitet."
+
+msgid "An international transfer fee is a credit, which is not expected."
+msgstr "Eine Auslandsüberweisungsgebühr ist eine Gutschrift, was nicht erwartet wird."
+
+#, python-format
+msgid "International transfer fee of %(amount)s AUD on %(date)s: not income and not imported (transfer fees cannot be recorded as expenses yet)."
+msgstr "Auslandsüberweisungsgebühr von %(amount)s AUD am %(date)s: keine Einnahme, nicht importiert (Überweisungsgebühren können noch nicht als Ausgaben erfasst werden)."
+
+#, python-format
+msgid "%(n)s international payment received: a transfer between own accounts, not income, not imported."
+msgid_plural "%(n)s international payments received: transfers between own accounts, not income, not imported."
+msgstr[0] "%(n)s empfangene Auslandszahlung: Übertrag zwischen eigenen Konten, keine Einnahme, nicht importiert."
+msgstr[1] "%(n)s empfangene Auslandszahlungen: Überträge zwischen eigenen Konten, keine Einnahmen, nicht importiert."
+
+#, python-format
+msgid "%(n)s international payment sent: a transfer between own accounts, not income, not imported."
+msgid_plural "%(n)s international payments sent: transfers between own accounts, not income, not imported."
+msgstr[0] "%(n)s gesendete Auslandszahlung: Übertrag zwischen eigenen Konten, keine Einnahme, nicht importiert."
+msgstr[1] "%(n)s gesendete Auslandszahlungen: Überträge zwischen eigenen Konten, keine Einnahmen, nicht importiert."
+
+#, python-format
+msgid "A \"%(kind)s\" line is not a debit, which is not expected."
+msgstr "Eine Zeile „%(kind)s“ ist keine Belastung, was nicht erwartet wird."
+
+#, python-format
+msgid "Service Fee of %(amount)s USD on %(date)s: not income and not imported (transfer fees cannot be recorded as expenses yet)."
+msgstr "Service Fee von %(amount)s USD am %(date)s: keine Einnahme, nicht importiert (Überweisungsgebühren können noch nicht als Ausgaben erfasst werden)."
+
+# Statement types of the reader registry (ADR 0045): wording proposed
+msgid "HSBC UK savings statement"
+msgstr "Sparkontoauszug von HSBC UK"
+
+msgid "managing-agent rental statement"
+msgstr "Mietabrechnung der Hausverwaltung"
+
+msgid "MECU account statement"
+msgstr "Kontoauszug von MECU"
+
+msgid "Ord Minnett Cash Management Trust statement"
+msgstr "Abrechnung des Ord Minnett Cash Management Trust"
+
+msgid "Ord Minnett portfolio valuation"
+msgstr "Depotbewertung von Ord Minnett"
+
+msgid "RVB current-account statement"
+msgstr "Girokontoauszug der RVB"
+
+msgid "RVB joint-account statement"
+msgstr "Auszug des Gemeinschaftskontos der RVB"
+
+msgid "E*TRADE client statement"
+msgstr "Kundenauszug von E*TRADE"
+
+msgid "Fidelity Stock Plan report"
+msgstr "Bericht des Fidelity Stock Plan"
+
+msgid "Revolut Flexible Cash Funds statement"
+msgstr "Revolut-Flexible-Cash-Funds-Abrechnung"
+
+msgid "Australian dividend or distribution advice"
+msgstr "australische Dividenden- oder Ausschüttungsmitteilung"
+
+#, python-format
+msgid "This is not recognised as a statement this importer can read. Supported: %(types)s."
+msgstr "Dies wird nicht als Abrechnung erkannt, die dieser Import lesen kann. Unterstützt: %(types)s."
+
+# Recognised but not imported (ADR 0045): wording proposed
+#, python-format
+msgid "recognised as %(label)s but not imported: %(reason)s"
+msgstr "erkannt als %(label)s, aber nicht importiert: %(reason)s"
+
+#, python-format
+msgid "This %(label)s was recognised but not imported: %(reason)s Enter the payment manually."
+msgstr "Erkannt als %(label)s, aber nicht importiert: %(reason)s Erfassen Sie die Zahlung manuell."
+
+#, python-format
+msgid "None of the %(n)s PDFs could be staged. %(reasons)s Enter the payments manually."
+msgstr "Keines der %(n)s PDFs konnte vorbereitet werden. %(reasons)s Erfassen Sie die Zahlungen manuell."
+
+#, python-format
+msgid "The layout text of this PDF could not be extracted, so these types could not be checked: %(types)s."
+msgstr "Der Layout-Text dieses PDFs konnte nicht ausgelesen werden, daher konnten diese Arten nicht geprüft werden: %(types)s."

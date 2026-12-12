@@ -14,7 +14,7 @@ from core.services import statement_readers as sr
 from core.services.rates import FakeRateProvider
 
 from .test_pdf_imports import UploadDirMixin
-from .test_pdf_support import make_pdf
+from .test_pdf_support import make_pdf, assert_checked_rows
 
 FUND = 'EXAMPLE LIQUIDITY FUND'
 STOCK = 'EXAMPLE CORP'
@@ -162,6 +162,49 @@ class EtradeReaderTests(SimpleTestCase):
         self.assertEqual(len(read(weird).result.rows), 2)
 
 
+WIRE_ROWS = (*DEFAULT_ROWS, '2/20 Funds Transferred WIRE OUT (50.00)', '2/20 Service Fee WIRE FEE EXAMPLE (25.00)')
+
+
+def wire_statement(rows=WIRE_ROWS, net='12.50', redemption='(75.00)'):
+    """ADR 0045. 87.50 (DEFAULT_ROWS) - 50.00 wire out - 25.00 fee = 12.50 net; the sweep invests 85.00 + 2.50 and redeems
+    75.00: 87.50 - 75.00 = 12.50."""
+    pages = statement(rows=rows, net=net)
+    lines = pages[0]
+    lines.insert(lines.index('NET ACTIVITY FOR PERIOD $' + net), f'2/20 Automatic Redemption {FUND} {redemption}')
+    return pages
+
+
+class EtradeWireTransferTests(SimpleTestCase):
+    """ADR 0045: a wire transfer out (E10) and its service fee (E11) are not income; the sweep counts redemptions (E12)."""
+
+    def test_wire_and_fee_stay_in_every_total_and_only_the_dividends_are_staged(self):         # E10, E11, E12
+        outcome = read(wire_statement())
+        self.assertEqual(outcome.error, '')
+        self.assertEqual([r.data['gross_amount'] for r in outcome.result.rows], ['2.50', '100.00'])
+        self.assertEqual(outcome.result.notices, [
+            'Funds Transferred on 2025-02-20 is not imported.',
+            'Service Fee of 25.00 USD on 2025-02-20: not income and not imported (transfer fees cannot be recorded as expenses yet).'])
+
+    def test_a_cash_flow_total_that_leaves_out_the_wire_is_refused(self):                       # E7 with E10
+        outcome = read(wire_statement(net='62.50', redemption='(25.00)'))           # net printed as if the wire were missing
+        self.assertIsNone(outcome.result)
+        self.assertIn('do not add up to the net', outcome.error)
+
+    def test_a_sweep_whose_redemption_does_not_match_is_refused(self):                          # E12
+        outcome = read(wire_statement(redemption='(74.99)'))
+        self.assertIsNone(outcome.result)
+        self.assertIn('sweep table', outcome.error)
+
+    def test_a_wire_or_fee_that_is_a_credit_is_refused(self):                                   # E10, E11
+        for line, net, redemption in (('2/20 Funds Transferred WIRE IN 50.00', '112.50', None),
+                                      ('2/20 Service Fee REFUND 25.00', '62.50', '(25.00)')):
+            rows = (*DEFAULT_ROWS, line, *[r for r in WIRE_ROWS[len(DEFAULT_ROWS):] if r.split()[1] != line.split()[1]])
+            pages = statement(rows=rows, net=net, sweep=('85.00', '2.50', '25.00')) if redemption is None else wire_statement(rows, net, redemption)
+            outcome = read(pages)
+            self.assertIsNone(outcome.result, line)
+            self.assertIn('is not a debit', outcome.error)
+
+
 class EtradeStagingTests(UploadDirMixin, TestCase):
     PROVIDER = FakeRateProvider({('USD', datetime.date(2025, 2, 3)): D('0.9'), ('USD', datetime.date(2025, 2, 14)): D('0.9')})
 
@@ -177,6 +220,18 @@ class EtradeStagingTests(UploadDirMixin, TestCase):
         batch = pdf_imports.stage_pdf_batch([('stmt.pdf', make_pdf(statement(rows=DEFAULT_ROWS)))], self.PROVIDER)
         self.assertEqual(set(batch.rows.values_list('status', flat=True)), {'valid'})
         self.assertEqual(batch.rows.first().rate, D('0.9'))
+
+    def test_real_chain_with_a_wire_transfer_review_and_commit(self):                             # ADR 0045
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+        from core.models import Payment
+        batch = pdf_imports.stage_pdf_batch([('wire.pdf', make_pdf(wire_statement()))], self.PROVIDER)
+        self.assertEqual(batch.rows.count(), 2)
+        self.assertTrue(any('Service Fee of 25.00 USD on 2025-02-20' in w for w in batch.warnings), batch.warnings)
+        self.client.force_login(get_user_model().objects.create_user('u', password='p'))
+        self.assertContains(self.client.get(reverse('import_preview', args=[batch.pk])), 'Funds Transferred on 2025-02-20 is not imported.')
+        self.assertIn(self.client.post(reverse('import_commit', args=[batch.pk])).status_code, (200, 302))
+        self.assertEqual(sorted(p.gross_amount for p in Payment.objects.all()), [D('2.50'), D('100.00')])
 
     def test_messages_text_never_reaches_the_staged_data(self):
         batch = pdf_imports.stage_pdf_batch([('stmt.pdf', make_pdf(statement(rows=DEFAULT_ROWS)))], self.PROVIDER)
@@ -213,6 +268,6 @@ class LocalEtradeTests(SimpleTestCase):
         expected_file = SAMPLES / 'expected' / 'etrade.csv'
         if expected_file.is_file():
             expected = [tuple(l.split(',')) for l in expected_file.read_text().splitlines()[1:] if l.strip()]
-            self.assertEqual(sorted(rows), sorted(expected))
+            assert_checked_rows(self, rows, expected, 'E*TRADE rows vs local/samples/expected/etrade.csv')
         else:
             print('E*TRADE: no expected file (local/samples/expected/etrade.csv); rows not compared')

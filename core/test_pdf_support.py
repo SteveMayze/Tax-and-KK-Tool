@@ -165,3 +165,33 @@ def fund_statement(returns=('0.5000', '0.5000', '0.5000'), fees=('-0.1800', '-0.
 
 
 EXPECT_FUND = (datetime.date(2025, 6, 30), 'EUR', D('1.5000'), D('0.5400'), D('0.9600'))
+
+
+def assert_private_equal(test, actual, expected, what):
+    """For the local tests over the owner's real statements: compare without letting a failure print the values (amounts,
+    dates, names from the documents). A difference in two lists reports only how many items are missing or unexpected."""
+    from collections import Counter
+    if actual == expected:
+        return
+    if isinstance(actual, list) and isinstance(expected, list):
+        a, e = Counter(map(repr, actual)), Counter(map(repr, expected))
+        test.fail(f'{what}: {sum((e - a).values())} expected item(s) missing, {sum((a - e).values())} unexpected '
+                  f'(values withheld: private sample data)')
+    test.fail(f'{what}: values differ (withheld: private sample data)')
+
+
+def masked(name):
+    """A sample file name as it may appear in a failure message: digit runs of six or more hidden."""
+    from core.services.pdf_text import mask_digit_runs
+    return mask_digit_runs(name)
+
+
+def assert_checked_rows(test, rows, expected, what):
+    """Local sample tests: compare the rows read with the owner-checked file local/samples/expected/<x>.csv only up to the last
+    payment date in that file (column 1 is the payment date). Statements newer than the file are not compared; their rows are
+    reported as a count, so a new statement never fails the suite and the count shows what is not checked yet."""
+    last = max(e[0] for e in expected)
+    newer = sum(1 for r in rows if r[0] > last)
+    assert_private_equal(test, sorted(r for r in rows if r[0] <= last), sorted(expected), what)
+    if newer:
+        print(f'{what}: {newer} row(s) after the checked file, not compared')

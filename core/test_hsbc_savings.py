@@ -17,7 +17,7 @@ from core.services import statement_readers as sr
 from core.services.rates import FakeRateProvider
 
 from .test_pdf_imports import UploadDirMixin
-from .test_pdf_support import make_pdf
+from .test_pdf_support import make_pdf, masked, assert_checked_rows
 
 D1 = datetime.date
 PROVIDER = FakeRateProvider({('GBP', D1(2025, 1, 31)): D('1.2'), ('GBP', D1(2025, 2, 28)): D('1.2'), ('GBP', D1(2025, 3, 31)): D('1.2'),
@@ -249,13 +249,13 @@ class LocalHsbcTests(SimpleTestCase):
         staged = []
         for path in files:
             outcome = sr.read_statement(path.read_bytes())
-            self.assertEqual((outcome.reader_id, outcome.error), ('hsbc_savings', ''), path.name[:12])
+            self.assertEqual((outcome.reader_id, outcome.error), ('hsbc_savings', ''), masked(path.name[:12]))
             self.assertTrue(outcome.result.rows)
             staged += [(r.data['payment_date'], r.data['income_period_end'], r.data['gross_amount']) for r in outcome.result.rows]
         print(f'\nHSBC: {len(files)} files staged, {len(staged)} interest rows')
         expected_file = SAMPLES / 'expected' / 'hsbc.csv'
         if expected_file.is_file():
             expected = [tuple(line.split(',')) for line in expected_file.read_text().splitlines()[1:] if line.strip()]
-            self.assertEqual(sorted(staged), sorted(expected))
+            assert_checked_rows(self, staged, expected, 'HSBC rows vs local/samples/expected')
         else:
             print('HSBC: no expected file (local/samples/expected/hsbc.csv); rows not compared')

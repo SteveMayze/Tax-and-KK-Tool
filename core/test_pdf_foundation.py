@@ -345,6 +345,33 @@ class LocalInventoryTests(SimpleTestCase):
         for folder in ('ETrade', 'Fidelity'):
             entries = self.entries(folder)
             bad = [e for e in entries if any(f.startswith(('period gap', 'period overlaps', 'file name period')) for f in e.flags)]
-            self.assertEqual(bad, [], folder)
+            self.assertEqual([(e.name, e.flags) for e in bad], [], folder)       # display names are masked; never the entry itself
             print(f'\n{folder}: {len(entries)} files, readers: {sorted({e.reader or "unrecognised" for e in entries})}, '
                   f'files with a period read: {sum(1 for e in entries if e.period)}')
+
+
+class PrivateFailureMessageTests(SimpleTestCase):
+    """The local sample tests compare real figures: a failure must report counts only, never the values."""
+
+    def test_a_list_difference_reports_counts_and_no_values(self):
+        from .test_pdf_support import assert_private_equal
+        with self.assertRaises(AssertionError) as caught:
+            assert_private_equal(self, [('2025-01-02', '123.45'), ('2025-02-03', '9.99')], [('2025-01-02', '123.45'), ('2025-02-03', '9.98')], 'rows')
+        self.assertEqual(str(caught.exception), 'rows: 1 expected item(s) missing, 1 unexpected (values withheld: private sample data)')
+
+    def test_other_values_and_names_are_withheld_or_masked(self):
+        from .test_pdf_support import assert_private_equal, masked
+        with self.assertRaises(AssertionError) as caught:
+            assert_private_equal(self, {'gross': '123.45'}, None, masked('Statement_12345678.pdf'))
+        self.assertEqual(str(caught.exception), 'Statement_######.pdf: values differ (withheld: private sample data)')
+        assert_private_equal(self, [1, 2], [1, 2], 'equal lists pass')
+
+    def test_rows_newer_than_the_checked_file_are_counted_not_compared(self):
+        from .test_pdf_support import assert_checked_rows
+        expected = [('2025-01-02', '1.00'), ('2025-02-03', '2.00')]
+        with mock.patch('builtins.print') as shown:
+            assert_checked_rows(self, [*expected, ('2025-03-04', '3.00')], expected, 'rows')
+        shown.assert_called_once_with('rows: 1 row(s) after the checked file, not compared')
+        with self.assertRaises(AssertionError) as caught:
+            assert_checked_rows(self, [('2025-01-02', '1.00'), ('2025-02-03', '2.01')], expected, 'rows')
+        self.assertEqual(str(caught.exception), 'rows: 1 expected item(s) missing, 1 unexpected (values withheld: private sample data)')
