@@ -288,6 +288,84 @@ class MecuStagingTests(UploadDirMixin, TestCase):
         self.assertIn('file name period differs from the period read', entry.flags)
 
 
+def intl_rows(received='5,000.00 6,000.00', sent=('# 1234567890 - EXAMPLE TRANSFER REFERENCE TEXT', '650.00 400.00 5,600.00'),
+              fee='20.00 5,580.00'):
+    """ADR 0045. 1,000.00 + 5,000.00 (international payment received) - 400.00 (sent; 650.00 is the first figure, not read)
+    - 20.00 (fee) + 8.00 (bonus interest) = 5,588.00"""
+    return [f'3 Mar 3 Mar International Payment From EXAMPLE PERSON {received}', *[f'12 Mar 12 Mar {sent[0]}', *sent[1:]],
+            f'12 Mar 12 Mar International Transfer Fee {fee}', '31 Mar 31 Mar Bonus Interest 8.00 5,588.00', *memo(31, '2.00', '10.00')]
+
+
+def intl_statement(closing='5,588.00', **kwargs):
+    return statement(sections=[savings(rows=intl_rows(**kwargs), closing=closing)])
+
+
+class MecuInternationalTransferTests(SimpleTestCase):
+    """ADR 0045: international transfers between the owner's own accounts and their fees are not income (M11 to M13)."""
+
+    def test_transfers_and_fee_count_in_the_balance_are_not_staged_and_give_notices(self):         # M11, M12, M13
+        outcome = read(intl_statement())
+        self.assertEqual(outcome.error, '')
+        (row,) = outcome.result.rows                                                    # only the bonus interest
+        self.assertEqual((row.data['gross_amount'], row.data['net_amount']), ('10.00', '8.00'))
+        self.assertEqual(outcome.result.notices, [
+            '1 international payment received: a transfer between own accounts, not income, not imported.',
+            '1 international payment sent: a transfer between own accounts, not income, not imported.',
+            'International transfer fee of 20.00 AUD on 2025-03-12: not income and not imported (transfer fees cannot be recorded as expenses yet).'])
+
+    def test_the_first_of_three_figures_is_not_read_and_the_reference_is_not_kept(self):          # M11
+        outcome = read(intl_statement())
+        blob = repr(outcome.result.notices) + repr([(r.data, r.provenance) for r in outcome.result.rows])
+        self.assertNotIn('650.00', blob)
+        self.assertNotIn('1234567890', blob)
+
+    def test_a_running_balance_that_does_not_add_up_is_still_refused(self):                     # M9 with M11
+        outcome = read(intl_statement(sent=('# 1234567890 - EXAMPLE TRANSFER REFERENCE TEXT', '650.00 400.00 5,601.00')))
+        self.assertIsNone(outcome.result)
+        self.assertIn('running balance', outcome.error)
+        outcome = read(intl_statement(closing='5,589.00'))
+        self.assertIn('closing balance', outcome.error)
+
+    def test_a_reference_only_credit_is_refused(self):                                          # M11
+        sent = ('# 1234567890 - EXAMPLE TRANSFER REFERENCE TEXT', '650.00 400.00 6,400.00')     # 6,000.00 + 400.00: a credit
+        outcome = read(intl_statement(sent=sent, fee='20.00 6,380.00', closing='6,388.00'))
+        self.assertIsNone(outcome.result)
+        self.assertIn('only a reference number', outcome.error)
+
+    def test_a_reference_only_booking_with_two_figures_is_refused(self):                         # M11
+        outcome = read(intl_statement(sent=('# 1234567890 - EXAMPLE TRANSFER REFERENCE TEXT', '400.00 5,600.00')))
+        self.assertIn('only a reference number', outcome.error)
+
+    def test_an_international_payment_received_that_is_a_debit_is_refused(self):                 # M13
+        outcome = read(intl_statement(received='5,000.00 -4,000.00'))
+        self.assertIsNone(outcome.result)
+        self.assertIn('international payment received is a debit', outcome.error)
+
+    def test_a_transfer_fee_that_is_a_credit_is_refused(self):                                   # M12
+        outcome = read(intl_statement(fee='20.00 5,620.00', closing='5,628.00'))
+        self.assertIsNone(outcome.result)
+        self.assertIn('transfer fee is a credit', outcome.error)
+
+    def test_another_international_booking_still_refuses_the_statement(self):                     # G12
+        rows = ['5 Mar 5 Mar International Card Fee 5.00 995.00']
+        self.assertIn('International Card', read(statement(sections=[savings(rows=rows, closing='995.00')])).error)
+
+
+class MecuInternationalTransferStagingTests(UploadDirMixin, TestCase):
+    def test_real_chain_review_and_commit_stage_only_the_interest(self):                          # ADR 0045
+        provider = FakeRateProvider({('AUD', datetime.date(2025, 3, 31)): D('0.6')})
+        batch = pdf_imports.stage_pdf_batch([('intl.pdf', make_pdf(intl_statement()))], provider)
+        self.assertEqual(batch.rows.count(), 1)
+        self.assertTrue(any('International transfer fee of 20.00 AUD on 2025-03-12' in w for w in batch.warnings), batch.warnings)
+        self.assertTrue(any('international payment sent' in w for w in batch.warnings), batch.warnings)
+        self.client.force_login(get_user_model().objects.create_user('u', password='p'))
+        page = self.client.get(reverse('import_preview', args=[batch.pk]))
+        self.assertContains(page, 'International transfer fee of 20.00 AUD')
+        self.assertIn(self.client.post(reverse('import_commit', args=[batch.pk])).status_code, (200, 302))
+        (p,) = Payment.objects.all()
+        self.assertEqual((p.category.name, p.gross_amount, p.withholding_tax), ('Interest', D('10.00'), D('2.00')))
+
+
 class TolerantOpeningTests(SimpleTestCase):
     def test_a_short_cross_reference_header_is_repaired_in_memory(self):
         raw = make_pdf([['Hello 12.50']], short_xref=True)
@@ -338,7 +416,8 @@ class LocalMecuTests(SimpleTestCase):
                     rows.append((r.data['payment_date'], r.data['gross_amount'], r.data['withholding_tax'], r.data['net_amount'],
                                  r.data['comment'].split(' (')[0]))
         warnings = sr.reader_by_id('mecu_account').settle(items)
-        self.assertEqual(pension, {'2606': 1, '2607': 1, '2608': 1, '2609': 1})        # ADR 0044: one HUB24 pension credit each, none elsewhere
+        # ADR 0044: one HUB24 pension credit in every statement from 2606 on, none before (the folder grows month by month)
+        self.assertEqual(pension, {p.name[:4]: 1 for p in files if p.name[:4] >= '2606'})
         print(f'\nMECU: {len(files)} files opened, {len(rows)} interest rows, {sum(pension.values())} pension rows, annual-summary warnings: {warnings}')
         expected_file = SAMPLES / 'expected' / 'mecu.csv'
         if expected_file.is_file():

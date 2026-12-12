@@ -16,13 +16,19 @@ per account and a statement number. The bank's name, address and branch text are
   the term-deposit section. A receiving credit without such a partner refuses the statement.
 * Pension (ADR 0044): a Direct Credit whose description contains "Hub24" is staged as one Pension row (net credit only, monthly);
   every other Direct Credit and the BPAY debits to HUB24 stay skipped.
+* International transfers (ADR 0045, the owner's answer: transfers between the owner's own accounts, not income): an incoming
+  "International Payment From ..." credit (M13) and an outgoing payment whose description is only a reference, "# <digits> - <text>",
+  wrapped onto a second line that carries exactly three figures, the middle one the amount and the last the balance, proved as a
+  debit (M11; the first figure is not read). An "International Transfer Fee" debit (M12) is not income either; the owner wants
+  fees tracked, which the app cannot store yet, so each fee is a notice with its date and amount. All of them stay in the
+  running-balance proof; none is staged; a credit where a debit is expected (or the reverse) refuses the statement.
 * Any other booking text refuses the statement naming its first words (a fee, for example).
 """
 import datetime
 import re
 from decimal import Decimal
 
-from django.utils.translation import gettext
+from django.utils.translation import gettext, ngettext
 
 from . import statement_types as st
 from .amounts import parse_amount_us, squeeze_spaces
@@ -49,6 +55,11 @@ NOT_INCOME = ('Direct Credit', 'BPAY Payment', 'Osko Payment', 'Net Tfr', 'Trans
 PENSION_PAYERS = {'starts': 'direct credit', 'contains': 'hub24', 'organisation': 'HUB24', 'category': 'Pension'}
 # Rows that only restate the balance (no amount moves): accepted only when the single figure equals the running balance.
 INFORMATION = ('Dormant Account', 'Balance Enquiry', 'Invalid Pin')
+# International transfers (ADR 0045): not income, counted in the balance proof, never staged.
+INTL_RECEIVED = 'International Payment From'                      # M13: must be a credit
+INTL_FEE = 'International Transfer Fee'                           # M12: must be a debit; a notice with date and amount
+INTL_SENT = re.compile(r'^# \d+ - ')                              # M11: reference-only description, must be a debit
+THREE_AMOUNTS = re.compile(r'^' + AMT + r' ' + AMT + r' ' + AMT + r'$')
 SECTION = re.compile(r'^Account: (\d+)\b(.*)$')
 HEADER_COLUMNS = re.compile(r'Effective Posted Description Debit Credit Balance')
 
@@ -163,6 +174,8 @@ def parse(pages: list[str]) -> st.StatementResult:
         raise UnsupportedStatement(gettext('The statement period could not be read with certainty.'))
 
     interest, closings = [], Decimal(0)
+    received = sent = 0
+    fee_notices = []
     for key in order:
         acc = accounts[key]
         balance, previous = acc['opening'][0], None
@@ -218,6 +231,20 @@ def parse(pages: list[str]) -> st.StatementResult:
                     raise UnsupportedStatement(gettext('A pension row is a debit, which is not expected (%(kind)s).') % {'kind': _words(description)})
                 interest.append({'kind': 'pension', 'amount': amount, 'eff': eff, 'posted': posted, 'memos': {}, 'td': False,
                                  'lines': list(entry['lines']), 'page': entry['page'], 'description': description})
+            elif description.startswith(INTL_RECEIVED):                     # M13
+                if direction != 'credit':
+                    raise UnsupportedStatement(gettext('An international payment received is a debit, which is not expected.'))
+                received += 1
+            elif INTL_SENT.match(description):                                # M11
+                if direction != 'debit' or len(entry['lines']) < 2 or not THREE_AMOUNTS.match(entry['lines'][-1]):
+                    raise UnsupportedStatement(gettext('A booking that shows only a reference number does not have the expected form '
+                                                       '(an outgoing payment over two lines, three figures on the second), so nothing was staged.'))
+                sent += 1
+            elif description.startswith(INTL_FEE):                            # M12
+                if direction != 'debit':
+                    raise UnsupportedStatement(gettext('An international transfer fee is a credit, which is not expected.'))
+                fee_notices.append(gettext('International transfer fee of %(amount)s AUD on %(date)s: not income and not imported '
+                                           '(transfer fees cannot be recorded as expenses yet).') % {'amount': format(amount, 'f'), 'date': eff.isoformat()})
             elif description.startswith(NOT_INCOME):
                 continue
             else:
@@ -266,11 +293,20 @@ def parse(pages: list[str]) -> st.StatementResult:
         evidence = (r['page'], ' / '.join(r['lines']))
         out.append(st.StatementRow(data, {'payment_date': evidence, 'gross_amount': evidence, 'net_amount': evidence, 'withholding_tax': evidence}))
 
+    notices = []
+    if received:
+        notices.append(ngettext('%(n)s international payment received: a transfer between own accounts, not income, not imported.',
+                                '%(n)s international payments received: transfers between own accounts, not income, not imported.', received) % {'n': received})
+    if sent:
+        notices.append(ngettext('%(n)s international payment sent: a transfer between own accounts, not income, not imported.',
+                                '%(n)s international payments sent: transfers between own accounts, not income, not imported.', sent) % {'n': sent})
+    notices += fee_notices
     meta = {}
     summary = _payment_summary(lines)
     if summary:
         meta['payment_summary'] = summary
-    return st.StatementResult(rows=out, fingerprint=st.short_hash(READER_ID, number, end, closings), period=(period_start, end), meta=meta)
+    return st.StatementResult(rows=out, notices=notices, fingerprint=st.short_hash(READER_ID, number, end, closings), period=(period_start, end),
+                              meta=meta)
 
 
 def _payment_summary(lines):
