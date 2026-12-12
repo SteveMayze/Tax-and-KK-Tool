@@ -3650,7 +3650,7 @@ msgid "An international payment received is a debit, which is not expected."
 msgstr "Eine empfangene Auslandszahlung ist eine Belastung, was nicht erwartet wird."
 
 msgid "A booking that shows only a reference number does not have the expected form (an outgoing payment over two lines, three figures on the second), so nothing was staged."
-msgstr "Eine Buchung, die nur eine Referenznummer zeigt, hat nicht die erwartete Form (eine ausgehende Zahlung über zwei Zeilen, drei Beträge in der zweiten), daher wurde nichts vorgemerkt."
+msgstr "Eine Buchung, die nur eine Referenznummer zeigt, hat nicht die erwartete Form (eine ausgehende Zahlung über zwei Zeilen, drei Beträge in der zweiten), daher wurde nichts vorbereitet."
 
 msgid "An international transfer fee is a credit, which is not expected."
 msgstr "Eine Auslandsüberweisungsgebühr ist eine Gutschrift, was nicht erwartet wird."
@@ -3716,3 +3716,16 @@ msgstr "australische Dividenden- oder Ausschüttungsmitteilung"
 #, python-format
 msgid "This is not recognised as a statement this importer can read. Supported: %(types)s."
 msgstr "Dies wird nicht als Abrechnung erkannt, die dieser Import lesen kann. Unterstützt: %(types)s."
+
+# Recognised but not imported (ADR 0045): wording proposed
+#, python-format
+msgid "recognised as %(label)s but not imported: %(reason)s"
+msgstr "erkannt als %(label)s, aber nicht importiert: %(reason)s"
+
+#, python-format
+msgid "This %(label)s was recognised but not imported: %(reason)s Enter the payment manually."
+msgstr "Erkannt als %(label)s, aber nicht importiert: %(reason)s Erfassen Sie die Zahlung manuell."
+
+#, python-format
+msgid "None of the %(n)s PDFs could be staged. %(reasons)s Enter the payments manually."
+msgstr "Keines der %(n)s PDFs konnte vorbereitet werden. %(reasons)s Erfassen Sie die Zahlungen manuell."
