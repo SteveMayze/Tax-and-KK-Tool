@@ -122,6 +122,7 @@ def read_statement(raw: bytes) -> ReadOutcome:
         return ReadOutcome(error=str(e))
     outcome = ReadOutcome(text_hash=hashlib.sha256('\n'.join(plain).encode()).hexdigest()[:16])
     layout_pages = None
+    layout_failed = False
     claimed = []
     for reader in READERS:
         if reader.needs_layout:
@@ -129,7 +130,7 @@ def read_statement(raw: bytes) -> ReadOutcome:
                 try:
                     layout_pages = pdf_text.extract_pages(raw, layout=True)
                 except pdf_text.PdfError:
-                    layout_pages = []        # layout mode can come back empty for files whose default text is fine (rotated text):
+                    layout_pages, layout_failed = [], True        # layout mode can come back empty for files whose default text is fine (rotated text):
                                              # the readers that need layout then simply do not claim the file; the others still can
             pages = layout_pages
         else:
@@ -143,6 +144,9 @@ def read_statement(raw: bytes) -> ReadOutcome:
     if not claimed:
         outcome.error = gettext('This is not recognised as a statement this importer can read. Supported: %(types)s.') % {
             'types': supported_types()}
+        if layout_failed:                  # say so: otherwise a statement of a layout reader looks like an unknown document
+            outcome.error += ' ' + gettext('The layout text of this PDF could not be extracted, so these types could not be checked: %(types)s.') % {
+                'types': '; '.join(str(r.label) for r in READERS if r.needs_layout)}
         return outcome
     reader, pages = claimed[0]
     outcome.reader_id = reader.id

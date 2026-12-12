@@ -3729,3 +3729,7 @@ msgstr "Erkannt als %(label)s, aber nicht importiert: %(reason)s Erfassen Sie di
 #, python-format
 msgid "None of the %(n)s PDFs could be staged. %(reasons)s Enter the payments manually."
 msgstr "Keines der %(n)s PDFs konnte vorbereitet werden. %(reasons)s Erfassen Sie die Zahlungen manuell."
+
+#, python-format
+msgid "The layout text of this PDF could not be extracted, so these types could not be checked: %(types)s."
+msgstr "Der Layout-Text dieses PDFs konnte nicht ausgelesen werden, daher konnten diese Arten nicht geprüft werden: %(types)s."

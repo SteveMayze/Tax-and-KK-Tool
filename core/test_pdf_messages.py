@@ -41,6 +41,27 @@ class SupportedTypesTests(SimpleTestCase):
         self.assertTrue(any(n.startswith('1 gesendete Auslandszahlung') for n in notices), notices)
 
 
+class LayoutFailureTests(SimpleTestCase):
+    def broken_layout(self):
+        real = pdf_text.extract_pages
+
+        def extract(raw, layout=False):
+            if layout:
+                raise pdf_text.PdfError('no layout text')
+            return real(raw)
+        return mock.patch.object(pdf_text, 'extract_pages', extract)
+
+    def test_a_failed_layout_extraction_is_named_when_no_reader_claims_the_file(self):            # Q4 (c)
+        with self.broken_layout():
+            outcome = sr.read_statement(make_pdf(LETTER))
+        self.assertIsNone(outcome.reader_id)
+        self.assertIn('The layout text of this PDF could not be extracted, so these types could not be checked: ', outcome.error)
+        self.assertIn('MECU account statement', outcome.error.split('could not be checked')[1])
+        self.assertNotIn('Revolut', outcome.error.split('could not be checked')[1])         # a plain-text reader still checked the file
+
+    def test_a_successful_layout_extraction_adds_nothing(self):
+        self.assertNotIn('layout text', sr.read_statement(make_pdf(LETTER)).error)
+
 def refused_mecu():
     """A MECU statement that its reader recognises and then refuses: a booking type it does not read (G12)."""
     return make_pdf([[line.replace('International Payment From', 'Mystery Booking') for line in intl_statement()[0]]])
