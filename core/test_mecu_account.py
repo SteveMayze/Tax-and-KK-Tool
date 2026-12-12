@@ -17,7 +17,7 @@ from core.services import statement_readers as sr
 from core.services.rates import FakeRateProvider
 
 from .test_pdf_imports import UploadDirMixin
-from .test_pdf_support import make_pdf
+from .test_pdf_support import make_pdf, assert_private_equal
 
 COLUMNS = 'Effective Posted Description Debit Credit Balance'
 
@@ -407,8 +407,8 @@ class LocalMecuTests(SimpleTestCase):
         items, rows, pension = [], [], {}
         for path in files:
             outcome = sr.read_statement(path.read_bytes())
-            self.assertEqual((outcome.reader_id, outcome.error), ('mecu_account', ''), path.name[:7])
-            items.append((path.name[:7], outcome.result))
+            self.assertEqual((outcome.reader_id, outcome.error), ('mecu_account', ''), path.name[:4])
+            items.append((path.name[:4], outcome.result))
             for r in outcome.result.rows:
                 if r.data['category'] == 'Pension':
                     pension[path.name[:4]] = pension.get(path.name[:4], 0) + 1          # counts only, no amounts
@@ -423,6 +423,6 @@ class LocalMecuTests(SimpleTestCase):
         if expected_file.is_file():
             expected = [tuple(l.split(',')) for l in expected_file.read_text().splitlines()[1:] if l.strip()]
             last = max(e[0] for e in expected)          # the owner-checked file may predate the newest statements
-            self.assertEqual(sorted(r for r in rows if r[0] <= last), sorted(expected))
+            assert_private_equal(self, sorted(r for r in rows if r[0] <= last), sorted(expected), 'rows vs local/samples/expected/mecu.csv')
         else:
             print('MECU: no expected file (local/samples/expected/mecu.csv); rows not compared')

@@ -18,7 +18,7 @@ from core.services import statement_readers as sr
 from core.services.dividend_statements import UnsupportedStatement
 
 from .test_pdf_imports import UploadDirMixin
-from .test_pdf_support import make_pdf
+from .test_pdf_support import make_pdf, masked
 from .test_rvb_account import PROVIDER, closing_statement, ordinary_statement
 
 JOINT = '7777770001'
@@ -351,5 +351,6 @@ class LocalJointTests(TestCase):
             outcomes = [sr.read_statement(f.read_bytes()) for f in files]
         self.assertEqual([o.error for o in outcomes if o.error], [])
         self.assertEqual({o.reader_id for o in outcomes}, {'rvb_joint'})
-        items = [(f.name, o.reader_id, o.result.continuity) for f, o in zip(files, outcomes)]
-        self.assertEqual(sr.continuity_notes(items), [])
+        items = [(masked(f.name), o.reader_id, o.result.continuity) for f, o in zip(files, outcomes)]
+        notes = sr.continuity_notes(items)
+        self.assertEqual(len(notes), 0, f'{len(notes)} continuity note(s) (texts withheld: they carry sheet numbers)')

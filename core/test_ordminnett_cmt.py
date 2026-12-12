@@ -18,7 +18,7 @@ from core.services import statement_readers as sr
 from core.services.rates import FakeRateProvider
 
 from .test_pdf_imports import UploadDirMixin
-from .test_pdf_support import make_pdf
+from .test_pdf_support import make_pdf, assert_private_equal
 
 HEADER = 'Date Description Debit ($) Credit ($) Balance ($)'
 
@@ -214,6 +214,6 @@ class LocalOrdsTests(SimpleTestCase):
         expected_file = SAMPLES / 'expected' / 'ords.csv'
         if expected_file.is_file():
             expected = [tuple(l.split(',')) for l in expected_file.read_text().splitlines()[1:] if l.strip()]
-            self.assertEqual(sorted(rows), sorted(expected))
+            assert_private_equal(self, sorted(rows), sorted(expected), 'rows vs local/samples/expected')
         else:
             print('Ord Minnett: no expected file (local/samples/expected/ords.csv); rows not compared')

@@ -17,7 +17,7 @@ from core.services import statement_readers as sr
 from core.services.rates import FakeRateProvider
 
 from .test_pdf_imports import UploadDirMixin
-from .test_pdf_support import make_pdf
+from .test_pdf_support import make_pdf, assert_private_equal, masked
 
 AGENT = 'EXAMPLE AGENT'
 D1 = datetime.date
@@ -178,13 +178,13 @@ class LocalHodgesTests(SimpleTestCase):
         rows = []
         for path in files:
             outcome = sr.read_statement(path.read_bytes())
-            self.assertEqual((outcome.reader_id, outcome.error), ('hodges_rental', ''), path.name[:12])
+            self.assertEqual((outcome.reader_id, outcome.error), ('hodges_rental', ''), masked(path.name[:12]))
             d = outcome.result.rows[0].data
             rows.append((d['payment_date'], d['income_period_start'], d['income_period_end'], d['gross_amount'], d['expenses'], d['net_amount']))
         print(f'\nHodges: {len(files)} files staged, {len(rows)} rows')
         expected_file = SAMPLES / 'expected' / 'hodges.csv'
         if expected_file.is_file():
             expected = [tuple(l.split(',')) for l in expected_file.read_text().splitlines()[1:] if l.strip()]
-            self.assertEqual(sorted(rows), sorted(expected))
+            assert_private_equal(self, sorted(rows), sorted(expected), 'rows vs local/samples/expected')
         else:
             print('Hodges: no expected file (local/samples/expected/hodges.csv); rows not compared')

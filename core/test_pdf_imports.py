@@ -4,6 +4,7 @@ The real statements the owner supplied live in the git-ignored local/samples; on
 exist (never printing or asserting private amounts)."""
 import hashlib
 import io
+import re
 import shutil
 import tempfile
 import zipfile
@@ -26,7 +27,7 @@ from core.services.rates import FakeRateProvider
 
 from .test_pdf_support import (
     ACCEPTED, BONUS_SHARE_PLAN, DISAGREEING_NET, EXPECT_FUND, INCONSISTENT, MUFG_STYLE, NO_PAYMENT_DATE, REINVESTED, SCHEME_PAYMENT,
-    UNKNOWN_LAYOUT, BRACKETED_NET, DATE_PAID, DUPLICATE_DATE_LABELS, fund_statement, make_pdf)
+    UNKNOWN_LAYOUT, BRACKETED_NET, DATE_PAID, DUPLICATE_DATE_LABELS, fund_statement, make_pdf, masked)
 
 import datetime
 
@@ -379,9 +380,9 @@ class LocalSampleTests(SimpleTestCase):
             except ds.UnsupportedStatement:
                 continue
             parsed_count += 1
-            self.assertEqual(d.gross, d.net + d.withholding, path.name)
-            self.assertTrue(datetime.date(2020, 1, 1) < d.payment_date < datetime.date(2030, 1, 1), path.name)
-            self.assertRegex(d.code, r'^[A-Z][A-Z0-9]{1,4}$', path.name)
+            self.assertTrue(d.gross == d.net + d.withholding, masked(path.name))     # assertTrue: a failure must not print amounts
+            self.assertTrue(datetime.date(2020, 1, 1) < d.payment_date < datetime.date(2030, 1, 1), masked(path.name))
+            self.assertTrue(re.fullmatch(r'[A-Z][A-Z0-9]{1,4}', d.code), masked(path.name))
         self.assertGreater(parsed_count, len(files) // 2)
 
 
@@ -393,5 +394,5 @@ class LocalFundSampleTests(SimpleTestCase):
     def test_every_real_savings_statement_reconciles(self):
         for path in sorted(FUNDS.glob('savings-statement*.pdf')):
             r = it.parse(pdf_text.extract_pages(path.read_bytes()))      # raises unless the daily lines add up to the summary
-            self.assertEqual(r.net, r.gross - r.expenses, path.name)
+            self.assertTrue(r.net == r.gross - r.expenses, masked(path.name))
             self.assertEqual(r.currency, 'EUR')
