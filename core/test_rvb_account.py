@@ -16,7 +16,7 @@ from core.services import pdf_imports, rvb_account
 from core.services import statement_readers as sr
 
 from .test_pdf_imports import UploadDirMixin
-from .test_pdf_support import make_pdf, assert_private_equal
+from .test_pdf_support import make_pdf, assert_checked_rows
 
 
 def header(number='4/2025', account='1234567890', garbled=False):
@@ -287,6 +287,6 @@ class LocalRvbTests(SimpleTestCase):
         expected_file = SAMPLES / 'expected' / 'rvb.csv'
         if expected_file.is_file():
             expected = [tuple(l.split(',')) for l in expected_file.read_text().splitlines()[1:] if l.strip()]
-            assert_private_equal(self, sorted(set(rows)), sorted(set(expected)), 'rows vs local/samples/expected')
+            assert_checked_rows(self, sorted(set(rows)), sorted(set(expected)), 'RVB rows vs local/samples/expected')
         else:
             print('RVB: no expected file (local/samples/expected/rvb.csv); rows not compared')

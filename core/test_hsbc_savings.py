@@ -17,7 +17,7 @@ from core.services import statement_readers as sr
 from core.services.rates import FakeRateProvider
 
 from .test_pdf_imports import UploadDirMixin
-from .test_pdf_support import make_pdf, assert_private_equal, masked
+from .test_pdf_support import make_pdf, masked, assert_checked_rows
 
 D1 = datetime.date
 PROVIDER = FakeRateProvider({('GBP', D1(2025, 1, 31)): D('1.2'), ('GBP', D1(2025, 2, 28)): D('1.2'), ('GBP', D1(2025, 3, 31)): D('1.2'),
@@ -256,6 +256,6 @@ class LocalHsbcTests(SimpleTestCase):
         expected_file = SAMPLES / 'expected' / 'hsbc.csv'
         if expected_file.is_file():
             expected = [tuple(line.split(',')) for line in expected_file.read_text().splitlines()[1:] if line.strip()]
-            assert_private_equal(self, sorted(staged), sorted(expected), 'rows vs local/samples/expected')
+            assert_checked_rows(self, staged, expected, 'HSBC rows vs local/samples/expected')
         else:
             print('HSBC: no expected file (local/samples/expected/hsbc.csv); rows not compared')

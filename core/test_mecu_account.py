@@ -17,7 +17,7 @@ from core.services import statement_readers as sr
 from core.services.rates import FakeRateProvider
 
 from .test_pdf_imports import UploadDirMixin
-from .test_pdf_support import make_pdf, assert_private_equal
+from .test_pdf_support import make_pdf, assert_checked_rows
 
 COLUMNS = 'Effective Posted Description Debit Credit Balance'
 
@@ -422,7 +422,6 @@ class LocalMecuTests(SimpleTestCase):
         expected_file = SAMPLES / 'expected' / 'mecu.csv'
         if expected_file.is_file():
             expected = [tuple(l.split(',')) for l in expected_file.read_text().splitlines()[1:] if l.strip()]
-            last = max(e[0] for e in expected)          # the owner-checked file may predate the newest statements
-            assert_private_equal(self, sorted(r for r in rows if r[0] <= last), sorted(expected), 'rows vs local/samples/expected/mecu.csv')
+            assert_checked_rows(self, rows, expected, 'MECU rows vs local/samples/expected/mecu.csv')   # the file may predate the newest statements
         else:
             print('MECU: no expected file (local/samples/expected/mecu.csv); rows not compared')
