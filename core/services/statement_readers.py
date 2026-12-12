@@ -13,7 +13,7 @@ from decimal import Decimal
 from dataclasses import dataclass, field
 from typing import Callable
 
-from django.utils.translation import gettext
+from django.utils.translation import gettext, gettext_lazy as _
 
 from . import dividend_statements, etrade_client, fidelity_stock_plan, hodges_rental, hsbc_savings, interest_statements, mecu_account, ordminnett_cmt, pdf_text, rvb_account, rvb_joint
 from .dividend_statements import UnsupportedStatement
@@ -29,6 +29,7 @@ class Reader:
     needs_layout: bool = False
     country: str = ''                  # ISO country proposed for a NEW organisation made from this reader's rows (ADR 0040); '' = none
     settle: Callable | None = None     # optional: settles values across all statements of one upload (see fidelity_stock_plan)
+    label: str = ''                    # human name of the statement type, translated (messages and the list of supported types)
 
 
 def _single(statement, fingerprint='', period=None) -> StatementResult:
@@ -51,18 +52,22 @@ def _parse_fund(pages) -> StatementResult:
 
 # Order matters only for reporting; no two readers may claim the same file.
 READERS: list[Reader] = [
-    Reader(hsbc_savings.READER_ID, hsbc_savings.recognises, hsbc_savings.parse, needs_layout=True, country='GB'),
-    Reader(hodges_rental.READER_ID, hodges_rental.recognises, hodges_rental.parse, country='AU'),
-    Reader(mecu_account.READER_ID, mecu_account.recognises, mecu_account.parse, needs_layout=True, settle=mecu_account.settle, country='AU'),
-    Reader(ordminnett_cmt.READER_ID, ordminnett_cmt.recognises, ordminnett_cmt.parse, needs_layout=True, settle=ordminnett_cmt.settle, country='AU'),
-    Reader(ordminnett_cmt.VALUATION_ID, ordminnett_cmt.recognises_valuation, ordminnett_cmt.parse_valuation, needs_layout=True, country='AU'),
-    Reader(rvb_account.READER_ID, rvb_account.recognises, rvb_account.parse, needs_layout=True, country='DE'),
-    Reader(rvb_joint.READER_ID, rvb_joint.recognises, rvb_joint.parse, needs_layout=True, country='DE'),
-    Reader(etrade_client.READER_ID, etrade_client.recognises, etrade_client.parse, needs_layout=True, country='US'),
+    Reader(hsbc_savings.READER_ID, hsbc_savings.recognises, hsbc_savings.parse, needs_layout=True, country='GB',
+           label=_('HSBC UK savings statement')),
+    Reader(hodges_rental.READER_ID, hodges_rental.recognises, hodges_rental.parse, country='AU', label=_('managing-agent rental statement')),
+    Reader(mecu_account.READER_ID, mecu_account.recognises, mecu_account.parse, needs_layout=True, settle=mecu_account.settle, country='AU',
+           label=_('MECU account statement')),
+    Reader(ordminnett_cmt.READER_ID, ordminnett_cmt.recognises, ordminnett_cmt.parse, needs_layout=True, settle=ordminnett_cmt.settle, country='AU',
+           label=_('Ord Minnett Cash Management Trust statement')),
+    Reader(ordminnett_cmt.VALUATION_ID, ordminnett_cmt.recognises_valuation, ordminnett_cmt.parse_valuation, needs_layout=True, country='AU',
+           label=_('Ord Minnett portfolio valuation')),
+    Reader(rvb_account.READER_ID, rvb_account.recognises, rvb_account.parse, needs_layout=True, country='DE', label=_('RVB current-account statement')),
+    Reader(rvb_joint.READER_ID, rvb_joint.recognises, rvb_joint.parse, needs_layout=True, country='DE', label=_('RVB joint-account statement')),
+    Reader(etrade_client.READER_ID, etrade_client.recognises, etrade_client.parse, needs_layout=True, country='US', label=_('E*TRADE client statement')),
     Reader(fidelity_stock_plan.READER_ID, fidelity_stock_plan.recognises, fidelity_stock_plan.parse, needs_layout=True, country='US',
-           settle=fidelity_stock_plan.settle),
-    Reader('revolut_flexible_cash_funds', interest_statements.recognises, _parse_fund),
-    Reader('au_dividend_advice', dividend_statements.recognises, _parse_dividend, country='AU'),
+           settle=fidelity_stock_plan.settle, label=_('Fidelity Stock Plan report')),
+    Reader('revolut_flexible_cash_funds', interest_statements.recognises, _parse_fund, label=_('Revolut Flexible Cash Funds statement')),
+    Reader('au_dividend_advice', dividend_statements.recognises, _parse_dividend, country='AU', label=_('Australian dividend or distribution advice')),
 ]
 
 
@@ -90,6 +95,11 @@ def continuity_notes(items):
             elif not connected:
                 notes.append((label_b, gettext('the opening balance does not match the closing balance of %(file)s') % {'file': label_a}))
     return notes
+
+
+def supported_types():
+    """The statement types of the registry, in registry order, for messages ("a; b; c")."""
+    return '; '.join(str(r.label) for r in READERS)
 
 
 def reader_by_id(reader_id):
@@ -131,8 +141,8 @@ def read_statement(raw: bytes) -> ReadOutcome:
             'a': claimed[0][0].id, 'b': claimed[1][0].id}
         return outcome
     if not claimed:
-        outcome.error = gettext('This is not recognised as a statement this importer can read '
-                                '(Australian dividend or distribution advice, Revolut Flexible Cash Funds statement).')
+        outcome.error = gettext('This is not recognised as a statement this importer can read. Supported: %(types)s.') % {
+            'types': supported_types()}
         return outcome
     reader, pages = claimed[0]
     outcome.reader_id = reader.id

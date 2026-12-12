@@ -3678,3 +3678,41 @@ msgstr "Eine Zeile „%(kind)s“ ist keine Belastung, was nicht erwartet wird."
 #, python-format
 msgid "Service Fee of %(amount)s USD on %(date)s: not income and not imported (transfer fees cannot be recorded as expenses yet)."
 msgstr "Service Fee von %(amount)s USD am %(date)s: keine Einnahme, nicht importiert (Überweisungsgebühren können noch nicht als Ausgaben erfasst werden)."
+
+# Statement types of the reader registry (ADR 0045): wording proposed
+msgid "HSBC UK savings statement"
+msgstr "Sparkontoauszug von HSBC UK"
+
+msgid "managing-agent rental statement"
+msgstr "Mietabrechnung der Hausverwaltung"
+
+msgid "MECU account statement"
+msgstr "Kontoauszug von MECU"
+
+msgid "Ord Minnett Cash Management Trust statement"
+msgstr "Abrechnung des Ord Minnett Cash Management Trust"
+
+msgid "Ord Minnett portfolio valuation"
+msgstr "Depotbewertung von Ord Minnett"
+
+msgid "RVB current-account statement"
+msgstr "Girokontoauszug der RVB"
+
+msgid "RVB joint-account statement"
+msgstr "Auszug des Gemeinschaftskontos der RVB"
+
+msgid "E*TRADE client statement"
+msgstr "Kundenauszug von E*TRADE"
+
+msgid "Fidelity Stock Plan report"
+msgstr "Bericht des Fidelity Stock Plan"
+
+msgid "Revolut Flexible Cash Funds statement"
+msgstr "Revolut-Flexible-Cash-Funds-Abrechnung"
+
+msgid "Australian dividend or distribution advice"
+msgstr "australische Dividenden- oder Ausschüttungsmitteilung"
+
+#, python-format
+msgid "This is not recognised as a statement this importer can read. Supported: %(types)s."
+msgstr "Dies wird nicht als Abrechnung erkannt, die dieser Import lesen kann. Unterstützt: %(types)s."
